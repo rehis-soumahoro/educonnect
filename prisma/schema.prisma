@@ -1,0 +1,201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// Users & Authentication
+// ============================================
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String?  @unique
+  phone     String?  @unique
+  password  String
+  firstName String
+  lastName  String
+  role      String   // "direction" | "enseignant" | "parent" | "eleve"
+  schoolId  Int
+  createdAt DateTime @default(now())
+
+  school           School            @relation(fields: [schoolId], references: [id])
+  teacherClasses   TeacherClass[]
+  parentStudents   ParentStudent[]    @relation("ParentUser")
+  studentProfile   Student?
+  sentMessages     Message[]          @relation("Sender")
+  receivedMessages Message[]          @relation("Receiver")
+}
+
+// ============================================
+// School Structure
+// ============================================
+
+model School {
+  id        Int      @id @default(autoincrement())
+  name      String
+  city      String
+  address   String?
+  phone     String?
+  createdAt DateTime @default(now())
+
+  users    User[]
+  classes  Class[]
+  payments Payment[]
+}
+
+model Class {
+  id       Int    @id @default(autoincrement())
+  name     String
+  level    String // "2nde", "1ere", "Tle"
+  schoolId Int
+
+  school       School         @relation(fields: [schoolId], references: [id])
+  students     Student[]
+  teacherLinks TeacherClass[]
+  schedules    Schedule[]
+}
+
+model Student {
+  id         Int    @id @default(autoincrement())
+  matricule  String @unique
+  userId     Int    @unique
+  classId    Int
+  schoolYear String @default("2025-2026")
+
+  user        User            @relation(fields: [userId], references: [id])
+  class       Class           @relation(fields: [classId], references: [id])
+  grades      Grade[]
+  attendances Attendance[]
+  payments    Payment[]
+  parents     ParentStudent[] @relation("StudentLink")
+}
+
+model ParentStudent {
+  id        Int @id @default(autoincrement())
+  parentId  Int
+  studentId Int
+
+  parent  User    @relation("ParentUser", fields: [parentId], references: [id])
+  student Student @relation("StudentLink", fields: [studentId], references: [id])
+
+  @@unique([parentId, studentId])
+}
+
+model TeacherClass {
+  id        Int    @id @default(autoincrement())
+  teacherId Int
+  classId   Int
+  subject   String
+
+  teacher User  @relation(fields: [teacherId], references: [id])
+  class   Class @relation(fields: [classId], references: [id])
+
+  @@unique([teacherId, classId, subject])
+}
+
+// ============================================
+// Academic Data
+// ============================================
+
+model Subject {
+  id          Int    @id @default(autoincrement())
+  name        String
+  coefficient Int    @default(1)
+
+  grades Grade[]
+}
+
+model Grade {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  subjectId Int
+  value     Float
+  maxValue  Float    @default(20)
+  type      String   // "DS", "Interrogation", "Examen", "TP", "Oral"
+  label     String?
+  trimester Int      @default(2)
+  date      DateTime
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id])
+  subject Subject @relation(fields: [subjectId], references: [id])
+}
+
+model Attendance {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  date      DateTime
+  status    String   // "present" | "absent" | "late"
+  justified Boolean  @default(false)
+  subject   String?
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id])
+}
+
+// ============================================
+// Payments
+// ============================================
+
+model Payment {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  schoolId  Int
+  amount    Int      // in FCFA
+  method    String?  // "orange_money" | "wave" | "mtn_momo" | "cash"
+  status    String   @default("pending") // "pending" | "completed" | "failed"
+  reference String?
+  trimester Int?
+  phone     String?
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id])
+  school  School  @relation(fields: [schoolId], references: [id])
+}
+
+// ============================================
+// Communication
+// ============================================
+
+model Message {
+  id         Int      @id @default(autoincrement())
+  senderId   Int
+  receiverId Int
+  content    String
+  read       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("Sender", fields: [senderId], references: [id])
+  receiver User @relation("Receiver", fields: [receiverId], references: [id])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  title     String
+  body      String
+  type      String   // "absence" | "grade" | "payment" | "event"
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ============================================
+// Schedule
+// ============================================
+
+model Schedule {
+  id        Int    @id @default(autoincrement())
+  classId   Int
+  subject   String
+  teacher   String
+  room      String
+  dayOfWeek Int    // 1=Lundi ... 6=Samedi
+  startTime String // "07:30"
+  endTime   String // "09:30"
+
+  class Class @relation(fields: [classId], references: [id])
+}
